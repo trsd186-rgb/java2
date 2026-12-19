@@ -1,0 +1,54 @@
+name: Build Long Arm from ZIP
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  ZIP_NAME: longarm-fabric-1.21.1.zip
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Unzip project
+        run: |
+          if [ ! -f "$ZIP_NAME" ]; then
+            echo "ไม่พบไฟล์ $ZIP_NAME ที่ root ของ repo"
+            ls -la
+            exit 1
+          fi
+          mkdir -p project
+          unzip -q -o "$ZIP_NAME" -d project
+          GRADLE_FILE=$(find project -name build.gradle | head -n1)
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "build.gradle not found in zip"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$GRADLE_FILE")" >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle build --no-daemon
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: longarm-jar
+          path: |
+            ${{ env.PROJECT_DIR }}/build/libs/*.jar
+            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
